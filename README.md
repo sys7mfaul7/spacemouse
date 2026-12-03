@@ -89,6 +89,19 @@ quiet, see [docs/troubleshooting.md](docs/troubleshooting.md).
 to `/var/run/spnav.sock` directly and do not need the pointer helper. Turn
 pointer mode off when you want the puck only for CAD.
 
+## Pointer mode
+
+Tilt the cap to move the cursor; twist to scroll. Slide and push are
+ignored, and there is no horizontal scroll. On a SpaceMouse Wireless,
+spacenavd's "swap y-z" flags mean **rz** is side tilt and **ry** is twist,
+so the working mapping is `cursor-x-axis=rz`, `cursor-y-axis=rx`,
+`scroll-axis=ry`, with `invert-scroll=1`. Full key list, defaults, and
+tuning tips (including reloading with Super+Alt+M twice) are in
+[docs/pointer-mode.md](docs/pointer-mode.md). The sample
+`config/pointer.conf` uses `scroll-deadzone=160` and
+`scroll-sensitivity=0.3`; `swap-buttons` defaults to `0` in the repo
+(`1` suits right-hand puck use).
+
 ## Troubleshooting highlights
 
 - **Wayland / XOpenDisplay:** build spacenavd with `--disable-x11`, or the
@@ -116,6 +129,9 @@ pointer mode off when you want the puck only for CAD.
   that reply whenever it arrives.
 - **Diagnose `(at rest)`:** all-zero motion lines are normal while the puck
   is sitting still.
+- **Tilt vs slide:** pointer mode is driven by tilt and twist, not slide.
+  If twist also scrolls while you tilt, raise `scroll-deadzone` and reload
+  with Super+Alt+M twice.
 
 Full write-up: [docs/troubleshooting.md](docs/troubleshooting.md).
 

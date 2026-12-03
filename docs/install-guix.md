@@ -82,7 +82,7 @@ That installs:
 | `~/.local/libexec/spacemouse-pointer-daemon` | compiled daemon |
 | `~/.local/bin/spacemouse-pointer` | `start` / `stop` / `toggle` / `status` / `test` / `diagnose` |
 | `~/.local/src/spacemouse-pointer/spacemouse-pointer.c` | source, so the wrapper can rebuild if it is newer than the binary |
-| `~/.config/spnav/pointer.conf` | sensitivity and invert flags (created only if missing) |
+| `~/.config/spnav/pointer.conf` | axis mapping, dead zones and invert flags (created only if missing) |
 
 `~/.local/bin` should be on your `PATH`. A sample bspwm-wl keybind for
 Super+Alt+M is in `config/bspwm-wl-keybind.snippet`.

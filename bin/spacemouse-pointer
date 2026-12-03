@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # spacemouse-pointer: optional Wayland pointer mode for a 3Dconnexion
-# SpaceMouse.  Translation moves the cursor; lift/tilt scrolls;
-# the two device buttons are left/right mouse buttons.
+# SpaceMouse.  Tilt moves the cursor; twist scrolls; slide and push
+# do nothing.  The two device buttons are left/right mouse buttons.
 #
 #   spacemouse-pointer start     start injecting a virtual mouse via uinput
 #   spacemouse-pointer stop      stop the virtual mouse

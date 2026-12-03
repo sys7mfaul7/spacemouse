@@ -54,10 +54,30 @@ static int g_proto = -1; /* -1 unknown, 0 v0, >0 negotiated */
 static double g_sens = 1.0;
 static double g_scroll_sens = 1.0;
 static int g_inv_x;
-static int g_inv_y = 1;
+static int g_inv_y;
 static int g_inv_scroll;
-static int g_scroll_z = 1;
-static int g_scroll_ry = 1;
+static int g_cur_x_axis = 4;   /* ry: tilt left/right */
+static int g_cur_y_axis = 3;   /* rx: tilt forward/back */
+static int g_scroll_axis = 5;  /* rz: twist */
+static double g_deadzone = 40;
+/* Drop the dead zone, then a gentle curve: fine control near centre. */
+static double g_scroll_deadzone = 120;
+static int g_swap_buttons;
+static double shape_dz(double v, double dz)
+{
+	double a = v < 0 ? -v : v, r;
+	if (a <= dz) return 0;
+	a -= dz;
+	r = a * a / 2500.0 + a / 40.0;
+	return v < 0 ? -r : r;
+}
+static double shape(double v) { return shape_dz(v, g_deadzone); }
+static int axis_index(const char *v)
+{
+	static const char *n[6] = { "x", "y", "z", "rx", "ry", "rz" };
+	for (int i = 0; i < 6; i++) if (!strcmp(v, n[i])) return i;
+	return -1;
+}
 static unsigned g_n_motion, g_n_button, g_n_other, g_n_zero_motion;
 
 static void on_signal(int sig) { (void)sig; g_stop = 1; }
@@ -235,40 +255,28 @@ static void handle_event(const int32_t data[8])
 			fflush(stdout);
 			return;
 		}
-		if (g_inv_x) x = -x;
-		if (g_inv_y) y = -y;
 		{
-			static double acc_x, acc_y, acc_w, acc_hw;
-			const double move_div = 50.0;
-			const double scroll_div = 120.0;
-			int dx, dy, dw, dhw;
-			double scroll = 0, hscroll = 0;
-			acc_x += (double)x * g_sens / move_div;
-			acc_y += (double)y * g_sens / move_div;
-			dx = (int)acc_x;
-			dy = (int)acc_y;
-			acc_x -= dx;
-			acc_y -= dy;
+			/* Cursor from tilt, scroll from twist; dead zone + curve. */
+			static double acc_x, acc_y, acc_w;
+			int32_t ax[6] = { x, y, z, rx, ry, rz };
+			double cx = ax[g_cur_x_axis], cy = ax[g_cur_y_axis], sw = ax[g_scroll_axis];
+			int dx, dy, dw;
+			cx = shape(cx); cy = shape(cy); sw = shape_dz(sw, g_scroll_deadzone);
+			if (g_inv_x) cx = -cx;
+			if (g_inv_y) cy = -cy;
+			if (g_inv_scroll) sw = -sw;
+			acc_x += cx * g_sens;
+			acc_y += cy * g_sens;
+			acc_w += sw * g_scroll_sens * 0.15;
+			if (!cx) acc_x = 0;
+			if (!cy) acc_y = 0;
+			if (!sw) acc_w = 0;
+			dx = (int)acc_x; dy = (int)acc_y; dw = (int)acc_w;
+			acc_x -= dx; acc_y -= dy; acc_w -= dw;
 			if (dx) emit(g_uinput, EV_REL, REL_X, dx);
 			if (dy) emit(g_uinput, EV_REL, REL_Y, dy);
-			if (g_scroll_z)
-				scroll += (double)z;
-			if (g_scroll_ry)
-				scroll += (double)ry;
-			hscroll += (double)rx;
-			if (g_inv_scroll) {
-				scroll = -scroll;
-				hscroll = -hscroll;
-			}
-			acc_w  += scroll  * g_scroll_sens / scroll_div;
-			acc_hw += hscroll * g_scroll_sens / scroll_div;
-			dw  = (int)acc_w;
-			dhw = (int)acc_hw;
-			acc_w  -= dw;
-			acc_hw -= dhw;
-			if (dw)  emit(g_uinput, EV_REL, REL_WHEEL, dw);
-			if (dhw) emit(g_uinput, EV_REL, REL_HWHEEL, dhw);
-			if (dx || dy || dw || dhw)
+			if (dw) emit(g_uinput, EV_REL, REL_WHEEL, dw);
+			if (dx || dy || dw)
 				emit(g_uinput, EV_SYN, SYN_REPORT, 0);
 		}
 	} else if (data[0] == UEV_PRESS || data[0] == UEV_RELEASE) {
@@ -282,6 +290,7 @@ static void handle_event(const int32_t data[8])
 		}
 		{
 			int code = BTN_LEFT;
+			if (g_swap_buttons && bnum < 2) bnum = !bnum;
 			if (bnum == 1) code = BTN_RIGHT;
 			else if (bnum >= 2) code = BTN_MIDDLE;
 			emit(g_uinput, EV_KEY, code, press ? 1 : 0);
@@ -323,11 +332,18 @@ static void load_config(const char *path)
 			g_inv_y = atoi(val) != 0;
 		else if (!strcmp(key, "invert-scroll"))
 			g_inv_scroll = atoi(val) != 0;
-		else if (!strcmp(key, "scroll-axis")) {
-			if (!strcmp(val, "z")) { g_scroll_z = 1; g_scroll_ry = 0; }
-			else if (!strcmp(val, "ry")) { g_scroll_z = 0; g_scroll_ry = 1; }
-			else { g_scroll_z = 1; g_scroll_ry = 1; }
-		}
+		else if (!strcmp(key, "swap-buttons"))
+			g_swap_buttons = atoi(val) != 0;
+		else if (!strcmp(key, "scroll-deadzone"))
+			g_scroll_deadzone = atof(val);
+		else if (!strcmp(key, "deadzone"))
+			g_deadzone = atof(val);
+		else if (!strcmp(key, "cursor-x-axis") && axis_index(val) >= 0)
+			g_cur_x_axis = axis_index(val);
+		else if (!strcmp(key, "cursor-y-axis") && axis_index(val) >= 0)
+			g_cur_y_axis = axis_index(val);
+		else if (!strcmp(key, "scroll-axis") && axis_index(val) >= 0)
+			g_scroll_axis = axis_index(val);
 	}
 	fclose(f);
 }
