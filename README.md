@@ -91,19 +91,31 @@ pointer mode off when you want the puck only for CAD.
 
 ## Troubleshooting highlights
 
-- **Wayland / XOpenDisplay (suspected):** build spacenavd with
-  `--disable-x11`, or the root service can hang in `XOpenDisplay` after
-  binding the socket. Clients then connect but receive no handshake and no
-  events. This is the suspected cause until confirmed on a rebuilt daemon.
+- **Wayland / XOpenDisplay:** build spacenavd with `--disable-x11`, or the
+  root service can hang in `XOpenDisplay` after binding the socket. Clients
+  then connect but receive no handshake and no events. This package already
+  does that, and that build has been shown to run.
+- **Virtual device vendor ID:** the pointer helper's uinput mouse must
+  **not** use vendor `256f` (or a SpaceMouse product ID). spacenavd will
+  treat it as a second 6DoF device, grab it, and log
+  `BUG: Tried to add 6dof device flags to a device with 4 axes`. This helper
+  uses vendor/product `0x0000`.
 - **Power switch:** the puck can enumerate on USB while switched off and
   will send no motion until it is switched on. The cable does carry 6DoF.
 - **Plug the receiver, then restart:** after plugging a wireless or
   Universal Receiver, run `sudo herd restart spacenavd` so it opens the new
-  evdev node.
+  evdev node. Ctrl-C any foreground `spacenavd` first, or the service will
+  fail with "already running" and Shepherd may disable it; then
+  `sudo herd enable spacenavd` before starting it again.
 - **Event node changes:** do not hard-code `eventN`.
+- **`/dev/uinput` group:** after installing the udev rule, run
+  `sudo udevadm trigger --action=change --name-match=uinput` so the node
+  is group `input`.
 - **Late handshake:** an older helper could mis-parse a late 4-byte
   protocol reply as the start of an event. The client in this repo frames
   that reply whenever it arrives.
+- **Diagnose `(at rest)`:** all-zero motion lines are normal while the puck
+  is sitting still.
 
 Full write-up: [docs/troubleshooting.md](docs/troubleshooting.md).
 

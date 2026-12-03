@@ -5,19 +5,21 @@
 Several independent causes showed up while bringing a SpaceMouse Wireless up
 on a Wayland Guix system. Work through them in order.
 
-### 1. On Wayland, build spacenavd without X11 (suspected)
+### 1. On Wayland, build spacenavd without X11
 
-**Suspected, not yet confirmed.** spacenavd binds `/var/run/spnav.sock` and
-then calls `XOpenDisplay` in `init_x11()`. Under a Wayland compositor there
-may be no X display for a root Shepherd service. If `XOpenDisplay` blocks,
-the socket is left listening (clients can connect) but the process never
-enters its accept/select loop, so it sends no protocol handshake and no
-events. Default verbosity also does not log a successful AF_UNIX accept.
+spacenavd binds `/var/run/spnav.sock` and then calls `XOpenDisplay` in
+`init_x11()`. Under a Wayland compositor a root Shepherd service may have no
+X display. If `XOpenDisplay` blocks, the socket is left listening (clients
+can connect) but the process never enters its accept/select loop, so it
+sends no protocol handshake and no events. Default verbosity also does not
+log a successful AF_UNIX accept.
 
-This package therefore configures spacenavd with `--disable-x11`. Rebuild and
-reconfigure, then `sudo herd restart spacenavd` and try
-`spacemouse-pointer diagnose` again. If you still run a self-built or
+This package therefore configures spacenavd with `--disable-x11`. That build
+has been reconfigured and the service runs. If you still run a self-built or
 distro spacenavd, pass `--disable-x11` at configure time.
+
+If clients can connect but still get no motion after this build, also check
+the later items (especially the virtual-device vendor ID in section 5).
 
 ### 2. The puck's power switch is off
 
@@ -63,6 +65,54 @@ the puck, but `diagnose` shows a connect and no `recv` payloads, the problem
 is between the daemon and the client (often cause 1 or 3). If `recv` shows
 bytes but nothing decodes, paste the diagnose output.
 
+### 5. Do not give the virtual mouse vendor `256f`
+
+`spacemouse-pointer` creates a uinput virtual mouse. If that device is
+tagged with the 3Dconnexion vendor and product (`0x256f` / `0xc62e`, or any
+other 256f SpaceMouse ID), spacenavd treats it as a second 6DoF device and
+grabs it. The log then shows the virtual device being added and removed,
+often with `BUG: Tried to add 6dof device flags to a device with 4 axes`.
+Pointer mode fights itself, or the real puck disappears from the daemon.
+
+This helper now uses vendor `0x0000` and product `0x0000` with
+`BUS_VIRTUAL`. Do not reuse a 3Dconnexion USB ID on the virtual device.
+
+### 6. All-zero diagnose lines are normal at rest
+
+`spacemouse-pointer diagnose` (and `test`) prints `motion ... (at rest)`
+when every axis is zero. spacenavd sends those frames while the puck is
+sitting still. That is not a dead-zone or ABS-range failure.
+
+## Shepherd disabled spacenavd after respawn failures
+
+If a foreground test copy of spacenavd is already running (for example
+`spacenavd -d -v ...` in a terminal), starting the service fails with
+`Spacenav daemon already running ... Aborting`. Shepherd can then disable
+the service after repeated respawn failures. Ctrl-C the foreground copy
+first, then:
+
+```sh
+sudo herd enable spacenavd
+sudo herd start spacenavd
+sudo herd status spacenavd
+```
+
+`herd restart` is not enough while the service is disabled, and it will
+also fail while the leftover process still holds the device or pidfile.
+
+## `/dev/uinput` permissions did not apply until a targeted trigger
+
+After the udev rule is installed, `/dev/uinput` may still be root-only until
+the node is retriggered. A broad `udevadm trigger` may not be enough; this
+was what applied the `input` group:
+
+```sh
+sudo udevadm trigger --action=change --name-match=uinput
+ls -l /dev/uinput    # should be group input, mode 0660
+```
+
+Log out and back in if your session still cannot open it.
+
 ## Configure fails with "failed to compile test program"
 
 spacenavd's hand-written configure script defaults to `CC=cc`. Guix's build
@@ -80,10 +130,13 @@ packages from `-L` must be referenced as Scheme variables in the
 ## `open /dev/uinput: Permission denied`
 
 The udev rule has not taken effect in this session, or the user is not in
-the `input` group. Reload rules, trigger, and log out and back in:
+the `input` group. Reload rules and retrigger the uinput node, then log out
+and back in if needed:
 
 ```sh
-sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=change --name-match=uinput
+ls -l /dev/uinput
 ```
 
 ## Hash mismatch when building the package

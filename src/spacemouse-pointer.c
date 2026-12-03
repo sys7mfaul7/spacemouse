@@ -114,8 +114,8 @@ static int setup_uinput(void)
 	struct uinput_setup usetup;
 	memset(&usetup, 0, sizeof usetup);
 	usetup.id.bustype = BUS_VIRTUAL;
-	usetup.id.vendor  = 0x256f;
-	usetup.id.product = 0xc62e;
+	usetup.id.vendor  = 0x0000; /* not 256f: spacenavd would grab it */
+	usetup.id.product = 0x0000;
 	snprintf(usetup.name, sizeof usetup.name, "SpaceMouse pointer");
 	if (ioctl(fd, UI_DEV_SETUP, &usetup) < 0) {
 		perror("UI_DEV_SETUP");
@@ -231,7 +231,7 @@ static void handle_event(const int32_t data[8])
 		if (g_test || g_diagnose) {
 			printf("motion  x=%d y=%d z=%d  rx=%d ry=%d rz=%d%s\n",
 			       x, y, z, rx, ry, rz,
-			       (x || y || z || rx || ry || rz) ? "" : "  (all zero — dead-zone or ABS range?)");
+			       (x || y || z || rx || ry || rz) ? "" : "  (at rest)");
 			fflush(stdout);
 			return;
 		}
@@ -468,14 +468,14 @@ int main(int argc, char **argv)
 	}
 
 	if (g_diagnose) {
-		printf("summary: protocol=%d  motion=%u (of which all-zero=%u)  button=%u  other=%u\n",
+		printf("summary: protocol=%d  motion=%u (at rest=%u)  button=%u  other=%u\n",
 		       g_proto, g_n_motion, g_n_zero_motion, g_n_button, g_n_other);
 		if (g_n_motion == 0 && g_n_button == 0)
 			printf("No input events were decoded. If recv lines also showed no 20-byte+ packets,\n"
 			       "spacenavd accepted the socket but did not send events (check the log for grab\n"
 			       "errors, and that /var/log/spacenavd.log still names this event node).\n"
 			       "If recv showed bytes but nothing decoded, paste this output.\n"
-			       "If every motion was all-zero, evdev ABS ranges may collapse values into the dead zone.\n");
+			       "All-zero motion lines are normal while the puck is at rest.\n");
 		fflush(stdout);
 	}
 
