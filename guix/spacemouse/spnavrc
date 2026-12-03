@@ -1,0 +1,25 @@
+# Default spacenavd config (tuned for a SpaceMouse Wireless).
+# Live copy: /var/lib/spacenavd/spnavrc  (created on first boot of the service;
+# spacenavd and spnavcfg write here; it is not in the Guix store).
+# A user-readable copy also lives at ~/.config/spnav/spnavrc.
+#
+# Interactive tweaking: run `spnavcfg` while spacenavd is up.
+# Lines starting with # are comments.
+
+# Global sensitivity multiplier (1.0 = as reported by the device).
+sensitivity = 1.0
+
+# Discard tiny motion as noise.  8 is a conservative start for the Wireless;
+# lower it if gentle nudges feel dead, raise it if the view drifts.
+dead-zone = 8
+
+# Grab the evdev node so other programs (and libinput) do not also read it.
+# Pointer-on-Wayland is handled by ~/.local/bin/spacemouse-pointer (a libspnav
+# client + uinput), not by leaving the device ungrabbed.
+grab = true
+
+# LED on devices that have one.
+led = on
+
+# Do not force a serial device; USB/hotplug is used instead.
+#serial = /dev/ttyS0

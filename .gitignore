@@ -1,0 +1,18 @@
+# Build outputs
+spacemouse-pointer-daemon
+*.o
+*.a
+*.so
+/result
+/result-*
+
+# Editor and backup files
+*~
+*.swp
+*.swo
+*.bak
+*.bak-*
+*.bak.*
+
+# Guix
+/.guix-build

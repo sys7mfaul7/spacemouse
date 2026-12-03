@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# spacemouse-pointer: optional Wayland pointer mode for a 3Dconnexion
+# SpaceMouse.  Translation moves the cursor; lift/tilt scrolls;
+# the two device buttons are left/right mouse buttons.
+#
+#   spacemouse-pointer start     start injecting a virtual mouse via uinput
+#   spacemouse-pointer stop      stop the virtual mouse
+#   spacemouse-pointer toggle    start if stopped, stop if running
+#   spacemouse-pointer status    print whether it is running
+#   spacemouse-pointer test      print raw spacenavd events (no pointer)
+#   spacemouse-pointer diagnose  hex-dump the spnav socket for 20s
+#   spacemouse-pointer help      print this usage
+#
+# Requires spacenavd (system Shepherd service) and write access to /dev/uinput.
+# Tuning: ~/.config/spnav/pointer.conf
+# This is not started with the session by default; bind a key or run it by hand.
+set -u
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}
+PIDFILE=$STATE/spacemouse-pointer.pid
+LOG=$STATE/spacemouse-pointer.log
+DAEMON=$HOME/.local/libexec/spacemouse-pointer-daemon
+SRC=$HOME/.local/src/spacemouse-pointer/spacemouse-pointer.c
+
+usage() {
+  echo "usage: spacemouse-pointer {start|stop|toggle|status|test|diagnose|help}" >&2
+}
+
+rebuild_if_needed() {
+  if [ ! -x "$DAEMON" ] || { [ -f "$SRC" ] && [ "$SRC" -nt "$DAEMON" ]; }; then
+    if ! command -v gcc >/dev/null; then
+      echo "spacemouse-pointer: gcc not found; cannot build $DAEMON" >&2
+      return 1
+    fi
+    mkdir -p "$(dirname "$DAEMON")"
+    gcc -O2 -Wall -Wextra -o "$DAEMON" "$SRC" || return 1
+  fi
+}
+
+running_pid() {
+  if [ -f "$PIDFILE" ]; then
+    local pid
+    pid=$(cat "$PIDFILE" 2>/dev/null || true)
+    if [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
+      echo "$pid"
+      return 0
+    fi
+    rm -f "$PIDFILE"
+  fi
+  return 1
+}
+
+notify() {
+  command -v dunstify >/dev/null && dunstify -a spacemouse -r 47110 -t 2500 "SpaceMouse" "$1" >/dev/null 2>&1 || true
+}
+
+do_start() {
+  local pid
+  if pid=$(running_pid); then
+    echo "pointer mode already running (pid $pid)"
+    return 0
+  fi
+  rebuild_if_needed || return 1
+  mkdir -p "$STATE"
+  nohup "$DAEMON" >>"$LOG" 2>&1 &
+  echo $! >"$PIDFILE"
+  sleep 0.15
+  if pid=$(running_pid); then
+    notify "Pointer mode on"
+    echo "pointer mode: on (pid $pid)"
+  else
+    echo "pointer mode failed to start; see $LOG" >&2
+    cat "$LOG" >&2 || true
+    return 1
+  fi
+}
+
+do_stop() {
+  local pid
+  if pid=$(running_pid); then
+    kill "$pid" 2>/dev/null || true
+    # wait briefly
+    for _ in 1 2 3 4 5; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -0 "$pid" 2>/dev/null && kill -KILL "$pid" 2>/dev/null || true
+    rm -f "$PIDFILE"
+    notify "Pointer mode off"
+    echo "pointer mode: off"
+  else
+    echo "pointer mode: off"
+  fi
+}
+
+case ${1:-status} in
+  start) do_start ;;
+  stop) do_stop ;;
+  toggle)
+    if running_pid >/dev/null; then do_stop; else do_start; fi
+    ;;
+  status)
+    if pid=$(running_pid); then
+      echo "pointer mode: on (pid $pid)"
+    else
+      echo "pointer mode: off"
+    fi
+    if [ -S /var/run/spnav.sock ]; then
+      echo "spacenavd socket: /var/run/spnav.sock (present)"
+    else
+      echo "spacenavd socket: /var/run/spnav.sock (missing — is spacenavd running?)"
+    fi
+    ;;
+  test)
+    rebuild_if_needed || exit 1
+    exec "$DAEMON" --test
+    ;;
+  diagnose)
+    rebuild_if_needed || exit 1
+    exec "$DAEMON" --diagnose
+    ;;
+  help|-h|--help)
+    usage
+    exit 0
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac

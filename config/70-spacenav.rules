@@ -1,0 +1,10 @@
+# 3Dconnexion SpaceMouse / SpaceNavigator access, plus /dev/uinput for the
+# Wayland pointer helper.  Vendor 256f covers the SpaceMouse Wireless cabled
+# puck (c62e), the dedicated wireless receiver (c62f), and the Universal
+# Receiver (c652).  046d:c626 is the classic wired SpaceNavigator.
+KERNEL=="event*", ATTRS{idVendor}=="256f", MODE="0660", GROUP="input", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="256f", MODE="0660", GROUP="input", TAG+="uaccess"
+KERNEL=="js*", ATTRS{idVendor}=="256f", MODE="0660", GROUP="input", TAG+="uaccess"
+KERNEL=="event*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c626", MODE="0660", GROUP="input", TAG+="uaccess"
+KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c626", MODE="0660", GROUP="input", TAG+="uaccess"
+KERNEL=="uinput", SUBSYSTEM=="misc", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput", TAG+="uaccess"
